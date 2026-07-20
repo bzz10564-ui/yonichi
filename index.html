@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ヨミチ — 位置連動 文学さんぽ(モックアップ)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+  :root{
+    --bg:#E9EDE7;          /* 青磁がかった紙色 */
+    --panel:#FFFFFF;
+    --ink:#26332E;         /* 深い青墨 */
+    --ink-soft:#5C6B64;
+    --line:#CBD4CC;
+    --accent:#B3402A;      /* 朱(到着・訪問印) */
+    --accent-soft:#F3E0DA;
+    --indigo:#33546B;      /* 藍(操作系) */
+    --indigo-soft:#E2EAF0;
+    --ok:#3E7A52;
+    --radius:14px;
+    --serif:"Hiragino Mincho ProN","Yu Mincho","YuMincho",serif;
+    --sans:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:var(--sans);color:var(--ink);background:var(--bg);
+    max-width:480px;margin:0 auto;display:flex;flex-direction:column;
+    height:100dvh;overflow:hidden;font-size:15px;line-height:1.7;
+  }
+  header{border-bottom:1px solid var(--line);background:var(--bg);flex:none;}
+  #headerImg{
+    display:block;width:100%;aspect-ratio:4/1;object-fit:cover;cursor:pointer;
+  }
+  .header-bar{display:flex;align-items:center;gap:8px;padding:5px 14px;}
+  #appTitle{
+    font-family:var(--serif);font-size:11.5px;letter-spacing:.2em;color:var(--ink-soft);
+    cursor:default;user-select:none;-webkit-user-select:none;
+  }
+  main{flex:1;overflow-y:auto;padding:16px 16px 90px;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  /* ---- 共通部品 ---- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;}
+  .card h2{font-family:var(--serif);font-size:16px;margin-bottom:8px;letter-spacing:.08em;}
+  .muted{color:var(--ink-soft);font-size:12.5px;}
+  button{
+    font-family:var(--sans);font-size:14px;border:none;border-radius:10px;
+    padding:10px 14px;cursor:pointer;background:var(--indigo);color:#fff;
+  }
+  button.secondary{background:var(--indigo-soft);color:var(--indigo);}
+  button.danger{background:transparent;color:var(--accent);border:1px solid var(--accent);}
+  button.small{font-size:12.5px;padding:6px 10px;border-radius:8px;}
+  button:disabled{opacity:.45;}
+  input[type=text],input[type=number],textarea,select{
+    width:100%;font-family:var(--sans);font-size:15px;padding:9px 10px;
+    border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);
+  }
+  textarea{resize:vertical;min-height:120px;line-height:1.8;}
+  label{display:block;font-size:12.5px;color:var(--ink-soft);margin:12px 0 4px;letter-spacing:.05em;}
+  .row{display:flex;gap:8px;}
+  .row > *{flex:1;}
+
+  /* ---- 散策:ステータス ---- */
+  .gps-status{display:flex;align-items:center;gap:12px;}
+  .gps-dot{width:10px;height:10px;border-radius:50%;background:#B9B9B9;flex:none;}
+  .gps-dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(62,122,82,.18);}
+  .gps-dot.err{background:var(--accent);}
+  .gauge{margin-top:10px;}
+  .gauge-bar{height:8px;border-radius:6px;background:var(--indigo-soft);overflow:hidden;}
+  .gauge-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--indigo),var(--accent));border-radius:6px;transition:width .5s;}
+  .gauge-label{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);margin-top:4px;}
+
+  /* ---- 地図 ---- */
+  .map-card{padding:10px;}
+  #map{height:280px;border-radius:10px;border:1px solid var(--line);z-index:0;background:var(--indigo-soft);}
+  .leaflet-container{z-index:0;font-family:var(--sans);}
+  .map-tools{display:flex;align-items:center;gap:10px;margin-top:8px;padding:0 4px;}
+  .map-tools label{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;color:var(--ink);}
+  .map-note{font-size:12px;color:var(--ink-soft);background:var(--indigo-soft);border-radius:8px;padding:8px 10px;margin-top:8px;display:none;}
+  .you-icon{background:none;border:none;}
+  .you-dot{
+    position:relative;width:18px;height:18px;border-radius:50%;
+    background:#1A73E8;border:3px solid #fff;
+    box-shadow:0 0 0 1px rgba(26,115,232,.5),0 1px 5px rgba(0,0,0,.35);
+  }
+  .you-dot::after{
+    content:"";position:absolute;inset:-10px;border-radius:50%;
+    border:2px solid rgba(26,115,232,.55);
+    animation:youPulse 2s ease-out infinite;
+  }
+  @keyframes youPulse{
+    0%{transform:scale(.5);opacity:1}
+    100%{transform:scale(1.4);opacity:0}
+  }
+  @media (prefers-reduced-motion: reduce){.you-dot::after{animation:none;opacity:.4;}}
+
+  /* ---- スポット一覧 ---- */
+  .spot{display:flex;gap:12px;align-items:flex-start;}
+  .spot .thumb{
+    width:56px;height:56px;border-radius:10px;background:var(--indigo-soft);
+    flex:none;object-fit:cover;display:flex;align-items:center;justify-content:center;
+    font-family:var(--serif);color:var(--indigo);font-size:20px;overflow:hidden;
+  }
+  .spot .thumb img{width:100%;height:100%;object-fit:cover;}
+  .spot h3{font-family:var(--serif);font-size:15.5px;letter-spacing:.05em;}
+  .spot .work{font-size:11.5px;color:var(--ink-soft);}
+  .spot .dist{font-size:12.5px;color:var(--indigo);margin-top:2px;}
+  .spot .dist.near{color:var(--accent);font-weight:600;}
+  .stamp{
+    margin-left:auto;flex:none;width:34px;height:34px;border-radius:50%;
+    border:2px solid var(--accent);color:var(--accent);
+    display:none;align-items:center;justify-content:center;
+    font-family:var(--serif);font-size:15px;transform:rotate(-12deg);
+  }
+  .spot.visited .stamp{display:flex;}
+  .spot-actions{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;}
+
+  /* ---- 到着オーバーレイ(栞カード) ---- */
+  #arrive{
+    position:fixed;inset:0;background:rgba(38,51,46,.55);display:none;
+    align-items:flex-end;justify-content:center;z-index:50;backdrop-filter:blur(2px);
+  }
+  #arrive.show{display:flex;}
+  .shiori{
+    background:var(--panel);width:100%;max-width:480px;max-height:88dvh;
+    border-radius:20px 20px 0 0;overflow-y:auto;
+    border-top:6px solid var(--accent);
+    animation:up .35s ease-out;
+  }
+  @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+  @media (prefers-reduced-motion: reduce){.shiori{animation:none;}}
+  .shiori-inner{padding:18px 20px 28px;}
+  .shiori .eyebrow{
+    display:inline-block;font-size:11px;letter-spacing:.25em;color:var(--accent);
+    border:1px solid var(--accent);border-radius:999px;padding:2px 10px;margin-bottom:10px;
+  }
+  .shiori h2{font-family:var(--serif);font-size:21px;letter-spacing:.08em;margin-bottom:2px;}
+  .shiori .work{font-size:12.5px;color:var(--ink-soft);margin-bottom:12px;}
+  .shiori img{width:100%;border-radius:12px;margin-bottom:12px;max-height:220px;object-fit:cover;}
+  .shiori .body{font-family:var(--serif);font-size:15.5px;line-height:2.0;letter-spacing:.03em;white-space:pre-wrap;}
+  .shiori .btns{display:flex;gap:8px;margin-top:18px;}
+
+  /* ---- 下部ナビ ---- */
+  nav{
+    position:fixed;bottom:0;left:50%;transform:translateX(-50%);
+    width:100%;max-width:480px;display:flex;background:var(--panel);
+    border-top:1px solid var(--line);z-index:40;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  nav button{
+    flex:1;background:none;color:var(--ink-soft);border-radius:0;
+    padding:12px 0 10px;font-size:12px;letter-spacing:.15em;
+  }
+  nav button.active{color:var(--indigo);font-weight:700;border-top:2px solid var(--indigo);margin-top:-1px;}
+  nav button.admin-tab{display:none;}
+  body.admin nav button.admin-tab{display:block;}
+  .admin-only{display:none;}
+  body.admin .admin-only{display:block;}
+  /* ---- トースト・パスワード入力 ---- */
+  #toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(10px);bottom:78px;
+    max-width:88%;background:var(--ink);color:#fff;font-size:13px;line-height:1.5;
+    padding:10px 16px;border-radius:14px;opacity:0;pointer-events:none;
+    transition:opacity .25s, transform .25s;z-index:80;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  #pwModal{
+    position:fixed;inset:0;background:rgba(38,51,46,.55);display:none;
+    align-items:center;justify-content:center;z-index:70;padding:20px;
+  }
+  #pwModal.show{display:flex;}
+  .pw-card{background:var(--panel);border-radius:16px;padding:20px;width:100%;max-width:320px;}
+  .pw-card h2{font-family:var(--serif);font-size:16px;letter-spacing:.08em;margin-bottom:10px;}
+
+  .char-count{text-align:right;font-size:12px;color:var(--ink-soft);}
+  .char-count.over{color:var(--accent);font-weight:600;}
+  .toggle{display:flex;align-items:center;justify-content:space-between;padding:6px 0;}
+  .badge-demo{
+    display:none;font-size:10.5px;background:var(--accent);color:#fff;
+    border-radius:999px;padding:2px 8px;letter-spacing:.1em;margin-left:auto;
+  }
+  body.demo .badge-demo{display:inline-block;}
+  .notice{font-size:12px;color:var(--ink-soft);background:var(--indigo-soft);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.6;}
+</style>
+</head>
+<body>
+
+<header>
+  <!-- ▼ ヘッダー画像はこの src を差し替えるだけで交換できます(推奨サイズ:横1280×縦320、比率4:1) -->
+  <img id="headerImg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjgwIDMyMCI+PHJlY3Qgd2lkdGg9IjEyODAiIGhlaWdodD0iMzIwIiBmaWxsPSIjMzM1NDZCIi8+PGNpcmNsZSBjeD0iMTA2MCIgY3k9IjkwIiByPSI2NCIgZmlsbD0iI0YyRjBFOCIgb3BhY2l0eT0iLjkyIi8+PHBhdGggZD0iTTAgMjUwIFEyMDAgMjAwIDQwMCAyNDAgVDgwMCAyMzUgVDEyODAgMjUwIEwxMjgwIDMyMCBMMCAzMjAgWiIgZmlsbD0iIzI2MzMyRSIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iODQ4IiB5PSIyNDMiIHdpZHRoPSI2NSIgaGVpZ2h0PSIyMiIgZmlsbD0iIzI2MzMyRSIvPjxwYXRoIGQ9Ik04MDUgMjQzIGgxNTAgbC0xNiAtMTQgaC0xMTggeiIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9Ijg1MiIgeT0iMjA5IiB3aWR0aD0iNTYiIGhlaWdodD0iMjIiIGZpbGw9IiMyNjMzMkUiLz48cGF0aCBkPSJNODE0IDIwOSBoMTMyIGwtMTYgLTE0IGgtMTAwIHoiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSI4NTciIHk9IjE3NSIgd2lkdGg9IjQ3IiBoZWlnaHQ9IjIyIiBmaWxsPSIjMjYzMzJFIi8+PHBhdGggZD0iTTgyMyAxNzUgaDExNCBsLTE2IC0xNCBoLTgyIHoiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSI4NjEiIHk9IjE0MSIgd2lkdGg9IjM4IiBoZWlnaHQ9IjIyIiBmaWxsPSIjMjYzMzJFIi8+PHBhdGggZD0iTTgzMiAxNDEgaDk2IGwtMTYgLTE0IGgtNjQgeiIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9Ijg2NiIgeT0iMTA3IiB3aWR0aD0iMjkiIGhlaWdodD0iMjIiIGZpbGw9IiMyNjMzMkUiLz48cGF0aCBkPSJNODQxIDEwNyBoNzggbC0xNiAtMTQgaC00NiB6IiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iODc3IiB5PSI3MiIgd2lkdGg9IjYiIGhlaWdodD0iMjQiIGZpbGw9IiNCMzQwMkEiLz48ZyBmaWxsPSIjMjYzMzJFIj48cmVjdCB4PSIxNTAiIHk9IjE4MCIgd2lkdGg9IjEyIiBoZWlnaHQ9IjkwIi8+PHJlY3QgeD0iMjQwIiB5PSIxODAiIHdpZHRoPSIxMiIgaGVpZ2h0PSI5MCIvPjxyZWN0IHg9IjEzMCIgeT0iMTY4IiB3aWR0aD0iMTQyIiBoZWlnaHQ9IjEyIiByeD0iMyIvPjxyZWN0IHg9IjE0MCIgeT0iMTg4IiB3aWR0aD0iMTIyIiBoZWlnaHQ9IjgiLz48L2c+PHJlY3QgeD0iNDIwIiB5PSIyMDAiIHdpZHRoPSI1IiBoZWlnaHQ9IjcwIiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iNDEyIiB5PSIxODgiIHdpZHRoPSIyMSIgaGVpZ2h0PSIxNiIgcng9IjMiIGZpbGw9IiMyNjMzMkUiLz48Y2lyY2xlIGN4PSI0MjIiIGN5PSIxOTYiIHI9IjQiIGZpbGw9IiNFOEM0NkIiLz48dGV4dCB4PSI2NCIgeT0iMTIwIiBmb250LWZhbWlseT0ic2VyaWYiIGZvbnQtc2l6ZT0iNjQiIGZpbGw9IiNGMkYwRTgiIGxldHRlci1zcGFjaW5nPSIyNiI+44Oo44Of44OBPC90ZXh0Pjx0ZXh0IHg9IjY2IiB5PSIxNTgiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIxOSIgZmlsbD0iI0NCRDRDQyIgbGV0dGVyLXNwYWNpbmc9IjgiPuS9jee9rumAo+WLlSDmloflrabjgZXjgpPjgb08L3RleHQ+PC9zdmc+" alt="ヨミチ — 位置連動 文学さんぽ">
+  <div class="header-bar">
+    <span id="appTitle">ヨミチ ― 位置連動 文学さんぽ(モックアップ)</span>
+    <span class="badge-demo">デモ中</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- ================= 散策 ================= -->
+  <section id="view-walk" class="view active">
+
+    <div class="card">
+      <div class="gps-status">
+        <div class="gps-dot" id="gpsDot"></div>
+        <div style="flex:1">
+          <div id="gpsText" style="font-size:13.5px;">位置情報は停止中です</div>
+          <div class="muted" id="gpsDetail">「散策を開始」を押すと現在地の追跡を始めます</div>
+        </div>
+        <button id="btnGps">散策を開始</button>
+      </div>
+      <div class="gauge" id="gaugeBox" style="display:none">
+        <div class="gauge-bar"><div class="gauge-fill" id="gaugeFill"></div></div>
+        <div class="gauge-label"><span id="gaugeName">—</span><span id="gaugeDist">—</span></div>
+      </div>
+    </div>
+
+    <div class="card map-card">
+      <div id="map"></div>
+      <div class="map-note" id="mapNote"></div>
+      <div class="map-tools">
+        <label><input type="checkbox" id="showSpots" checked style="width:18px;height:18px;">スポット位置を表示</label>
+        <span style="flex:1"></span>
+        <button class="secondary small" id="btnCenter">現在地へ</button>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 8px;">
+      <h2 style="font-family:var(--serif);font-size:15px;letter-spacing:.15em;">スポット一覧</h2>
+      <select id="listMode" style="width:auto;font-size:12.5px;padding:6px 8px;">
+        <option value="all">すべて表示</option>
+        <option value="visited">到着した場所のみ</option>
+        <option value="none">表示しない</option>
+      </select>
+    </div>
+    <div id="spotList"></div>
+  </section>
+
+  <!-- ================= 編集 ================= -->
+  <section id="view-edit" class="view">
+    <div class="notice">
+      図書館・資料館の担当者向けの登録画面です。作品ゆかりの地点を手動で登録できます。
+      半径はGPS誤差(通常5〜20m)を考慮し、15〜30mを推奨します。
+    </div>
+    <div class="card">
+      <h2 id="editTitle">スポットを新規登録</h2>
+
+      <label>タイトル(地名・場所名)</label>
+      <input type="text" id="fTitle" placeholder="例:夏目漱石旧居跡(猫の家)">
+
+      <label>出典(作品名・作者)</label>
+      <input type="text" id="fWork" placeholder="例:夏目漱石『吾輩は猫である』">
+
+      <div class="row">
+        <div>
+          <label>緯度</label>
+          <input type="number" id="fLat" step="0.000001" placeholder="35.725000">
+        </div>
+        <div>
+          <label>経度</label>
+          <input type="number" id="fLng" step="0.000001" placeholder="139.761400">
+        </div>
+      </div>
+      <div style="margin-top:8px;display:flex;gap:8px;">
+        <button class="secondary small" id="btnHere">現在地の座標を入力</button>
+        <span class="muted" id="hereMsg" style="align-self:center;"></span>
+      </div>
+
+      <label>判定半径(メートル)</label>
+      <input type="number" id="fRadius" value="15" min="5" max="200">
+
+      <label>表示・読み上げテキスト(1話400字目安。複数の話は「---」だけの行で区切ると到着ごとにランダムで1話表示)</label>
+      <textarea id="fText" maxlength="4000" placeholder="この場所と作品の関わりを紹介する文章"></textarea>
+      <div class="char-count"><span id="charNow">0</span> / 400 字</div>
+
+      <label>画像(任意)</label>
+      <input type="file" id="fImage" accept="image/*">
+      <div id="imgPreview" style="margin-top:8px;"></div>
+
+      <label>画像URL(任意。アップロードの代わりにリンクで指定できます)</label>
+      <input type="text" id="fImageUrl" placeholder="https://example.com/photo.jpg">
+
+      <label>音声ファイルURL(任意。指定すると到着時に読み上げの代わりに再生。mp3 / m4a 推奨)</label>
+      <input type="text" id="fAudio" placeholder="https://example.com/narration.mp3">
+
+      <div class="row" style="margin-top:16px;">
+        <button id="btnSave">保存する</button>
+        <button class="secondary" id="btnClear">入力をクリア</button>
+      </div>
+    </div>
+
+    <h2 style="font-family:var(--serif);font-size:15px;letter-spacing:.15em;margin:16px 0 8px;">登録済みスポット</h2>
+    <div id="editList"></div>
+  </section>
+
+  <!-- ================= データ ================= -->
+  <section id="view-data" class="view">
+    <div class="notice">
+      このモックアップのデータはブラウザを閉じると消えます。作成したデータは
+      JSONとして書き出して保存してください。施設ごとのデータセット配布にもこの形式を使います。
+    </div>
+    <div class="card">
+      <h2>書き出し</h2>
+      <p class="muted" style="margin-bottom:10px;">現在のスポット一式をJSONファイルとして保存します(画像も含まれます)。</p>
+      <div class="row">
+        <button id="btnExport">JSONを書き出す</button>
+        <button class="secondary" id="btnShowJson">テキストで表示</button>
+      </div>
+      <p class="muted" style="margin-top:8px;">※ この画面でファイル保存がブロックされる場合は「テキストで表示」→ 全文コピーして、テキストエディタで .json として保存してください。</p>
+    </div>
+    <div class="card">
+      <h2>読み込み</h2>
+      <p class="muted" style="margin-bottom:10px;">書き出したJSONファイルを選ぶと、現在のデータと入れ替わります。</p>
+      <input type="file" id="importFile" accept=".json,application/json">
+      <label>または、JSONを下に貼り付けて読み込む</label>
+      <textarea id="jsonBox" style="min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size:12px;" placeholder='{"format":"yomichi-spots","spots":[ ... ]}'></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="secondary" id="btnImportText">貼り付けた内容を読み込む</button>
+        <button class="secondary" id="btnCopyJson">表示中の内容をコピー</button>
+      </div>
+      <p class="muted" id="jsonMsg" style="margin-top:6px;"></p>
+    </div>
+    <div class="card">
+      <h2>サンプルデータ</h2>
+      <p class="muted" style="margin-bottom:10px;">漱石さんぽ・早稲田〜神楽坂サンプル(6件)を再読み込みします。</p>
+      <button class="secondary" id="btnSample">サンプルを読み込む</button>
+    </div>
+  </section>
+
+  <!-- ================= 設定 ================= -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <h2>散策の設定</h2>
+      <div class="toggle">
+        <div>
+          <div style="font-size:13.5px;">到着時に自動で音声を再生する</div>
+          <div class="muted">スポットの音声または本文の読み上げ。iOSでは初回のみ画面タップが必要な場合があります</div>
+        </div>
+        <input type="checkbox" id="autoRead" checked style="width:20px;height:20px;">
+      </div>
+      <div class="toggle">
+        <div>
+          <div style="font-size:13.5px;">デモモード(擬似的に移動)</div>
+          <div class="muted">机上テスト用。各スポットの「ここへ歩く」で接近を再現</div>
+        </div>
+        <input type="checkbox" id="demoMode" style="width:20px;height:20px;">
+      </div>
+    </div>
+
+    <div class="card admin-only">
+      <h2>管理モード</h2>
+      <p class="muted" style="margin-bottom:10px;">現在、管理モードです。下のタブに「編集」「データ」が表示されています。</p>
+      <button class="secondary" id="btnExitAdmin">管理モードを終了</button>
+    </div>
+
+    <div class="card">
+      <h2>このアプリについて</h2>
+      <p class="muted">ヨミチ(モックアップ版)<br>位置情報を使って、物語ゆかりの場所で解説と音声をお届けする文学散歩アプリです。</p>
+    </div>
+  </section>
+</main>
+
+<!-- 到着カード -->
+<div id="arrive">
+  <div class="shiori">
+    <div class="shiori-inner">
+      <span class="eyebrow">とうちゃく</span>
+      <h2 id="aTitle"></h2>
+      <div class="work" id="aWork"></div>
+      <div id="aImg"></div>
+      <div class="body" id="aText"></div>
+      <div class="btns">
+        <button id="btnSpeak">読み上げる</button>
+        <button class="secondary" id="btnStop">停止</button>
+        <button class="secondary" id="btnClose">閉じる</button>
+      </div>
+      <p class="muted" id="playHint" style="margin-top:8px;"></p>
+    </div>
+  </div>
+</div>
+
+<div id="pwModal">
+  <div class="pw-card">
+    <h2>管理者パスワード</h2>
+    <input type="password" id="pwInput" placeholder="パスワードを入力">
+    <p class="muted" id="pwMsg" style="margin-top:6px;min-height:1.2em;"></p>
+    <div class="row" style="margin-top:10px;">
+      <button id="pwOk">入る</button>
+      <button class="secondary" id="pwCancel">キャンセル</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<nav>
+  <button data-view="walk" class="active">散策</button>
+  <button data-view="edit" class="admin-tab">編集</button>
+  <button data-view="data" class="admin-tab">データ</button>
+  <button data-view="settings">設定</button>
+</nav>
+
+<script>
+/* ============================================================
+   ヨミチ モックアップ
+   - GPS監視(watchPosition, 高精度) → 半径判定 → 到着カード表示・読み上げ
+   - デモモード:擬似移動で到着トリガーをブラウザ上でテスト
+   - データはメモリ保持+JSON入出力(モックアップのため永続化なし)
+============================================================ */
+
+const SAMPLE_IMG={
+  w1:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iI0YyRjBFOCIvPjxyZWN0IHk9IjI1MCIgd2lkdGg9IjY0MCIgaGVpZ2h0PSIxMTAiIGZpbGw9IiMzMzU0NkIiLz48cGF0aCBkPSJNMCAyNTAgUTMyMCAxNTAgNjQwIDI1MCIgc3Ryb2tlPSIjMjYzMzJFIiBzdHJva2Utd2lkdGg9IjE0IiBmaWxsPSJub25lIi8+PHJlY3QgeD0iOTAiIHk9IjI0NCIgd2lkdGg9IjEwIiBoZWlnaHQ9IjYwIiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iNTQwIiB5PSIyNDQiIHdpZHRoPSIxMCIgaGVpZ2h0PSI2MCIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9IjI1MCIgeT0iMTQwIiB3aWR0aD0iMTQwIiBoZWlnaHQ9IjYwIiByeD0iOCIgZmlsbD0iI0IzNDAyQSIvPjxyZWN0IHg9IjI2NSIgeT0iMTUyIiB3aWR0aD0iMzAiIGhlaWdodD0iMjQiIGZpbGw9IiNGMkYwRTgiLz48cmVjdCB4PSIzMDUiIHk9IjE1MiIgd2lkdGg9IjMwIiBoZWlnaHQ9IjI0IiBmaWxsPSIjRjJGMEU4Ii8+PHJlY3QgeD0iMzQ1IiB5PSIxNTIiIHdpZHRoPSIzMCIgaGVpZ2h0PSIyNCIgZmlsbD0iI0YyRjBFOCIvPjxjaXJjbGUgY3g9IjI4NSIgY3k9IjIwNSIgcj0iOSIgZmlsbD0iIzI2MzMyRSIvPjxjaXJjbGUgY3g9IjM1NSIgY3k9IjIwNSIgcj0iOSIgZmlsbD0iIzI2MzMyRSIvPjx0ZXh0IHg9IjM2IiB5PSI2NCIgZm9udC1mYW1pbHk9InNlcmlmIiBmb250LXNpemU9IjMwIiBmaWxsPSIjMjYzMzJFIiBsZXR0ZXItc3BhY2luZz0iOCI+6Z2i5b2x5qmLPC90ZXh0Pjwvc3ZnPg==",
+  w2:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iI0YyRjBFOCIvPjxyZWN0IHg9IjE3MCIgeT0iMzMwIiB3aWR0aD0iMzAwIiBoZWlnaHQ9IjEyIiBmaWxsPSIjQ0JENENDIi8+PHJlY3QgeD0iMTg0IiB5PSIzMDQiIHdpZHRoPSIyNzIiIGhlaWdodD0iMTIiIGZpbGw9IiNDQkQ0Q0MiLz48cmVjdCB4PSIxOTgiIHk9IjI3OCIgd2lkdGg9IjI0NCIgaGVpZ2h0PSIxMiIgZmlsbD0iI0NCRDRDQyIvPjxyZWN0IHg9IjIxMiIgeT0iMjUyIiB3aWR0aD0iMjE2IiBoZWlnaHQ9IjEyIiBmaWxsPSIjQ0JENENDIi8+PHJlY3QgeD0iMjI2IiB5PSIyMjYiIHdpZHRoPSIxODgiIGhlaWdodD0iMTIiIGZpbGw9IiNDQkQ0Q0MiLz48cmVjdCB4PSIyNDAiIHk9IjIwMCIgd2lkdGg9IjE2MCIgaGVpZ2h0PSIxMiIgZmlsbD0iI0NCRDRDQyIvPjxnIGZpbGw9IiNCMzQwMkEiPjxyZWN0IHg9IjI1MCIgeT0iOTAiIHdpZHRoPSIxNCIgaGVpZ2h0PSI5MCIvPjxyZWN0IHg9IjM3NiIgeT0iOTAiIHdpZHRoPSIxNCIgaGVpZ2h0PSI5MCIvPjxyZWN0IHg9IjIyOCIgeT0iNzYiIHdpZHRoPSIxODQiIGhlaWdodD0iMTQiIHJ4PSI0Ii8+PHJlY3QgeD0iMjQwIiB5PSIxMDIiIHdpZHRoPSIxNjAiIGhlaWdodD0iMTAiLz48L2c+PHRleHQgeD0iMzYiIHk9IjYwIiBmb250LWZhbWlseT0ic2VyaWYiIGZvbnQtc2l6ZT0iMjgiIGZpbGw9IiMyNjMzMkUiIGxldHRlci1zcGFjaW5nPSI4Ij7nqbTlhavluaHlrq48L3RleHQ+PC9zdmc+",
+  w3:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iI0YyRjBFOCIvPjxwYXRoIGQ9Ik0wIDMzMCBMNjQwIDIxMCBMNjQwIDM2MCBMMCAzNjAgWiIgZmlsbD0iI0NCRDRDQyIvPjxyZWN0IHg9IjI1NSIgeT0iMTIwIiB3aWR0aD0iNzAiIGhlaWdodD0iMTcwIiByeD0iNiIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9IjI0MyIgeT0iMjg0IiB3aWR0aD0iOTQiIGhlaWdodD0iMjAiIHJ4PSI0IiBmaWxsPSIjMzM1NDZCIi8+PHRleHQgeD0iMjkwIiB5PSIxNTAiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIyMSIgZmlsbD0iI0YyRjBFOCIgbGV0dGVyLXNwYWNpbmc9IjIiIHdyaXRpbmctbW9kZT0idGIiPuiqleeUn+S5i+WcsDwvdGV4dD48dGV4dCB4PSIzNiIgeT0iNjAiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIyNiIgZmlsbD0iIzI2MzMyRSIgbGV0dGVyLXNwYWNpbmc9IjYiPuWkj+ebrua8seefs+iqleeUn+OBruWcsDwvdGV4dD48L3N2Zz4=",
+  w4:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iIzMzNTQ2QiIvPjxyZWN0IHg9IjE4MCIgeT0iNjAiIHdpZHRoPSIyODAiIGhlaWdodD0iMTYiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSIyMDAiIHk9Ijc2IiB3aWR0aD0iMTIiIGhlaWdodD0iMjIwIiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iNDI4IiB5PSI3NiIgd2lkdGg9IjEyIiBoZWlnaHQ9IjIyMCIgZmlsbD0iIzI2MzMyRSIvPjxwYXRoIGQ9Ik0yNzAgMTEwIGgxMDAgcTE0IDkwIDI0IDEzMCBoLTE0OCBxMTAgLTQwIDI0IC0xMzAgeiIgZmlsbD0iI0U4QzQ2QiIgb3BhY2l0eT0iLjkyIi8+PHJlY3QgeD0iMzAwIiB5PSI5NiIgd2lkdGg9IjQwIiBoZWlnaHQ9IjE4IiByeD0iOCIgZmlsbD0iI0U4QzQ2QiIvPjxjaXJjbGUgY3g9IjMyMCIgY3k9IjIwMCIgcj0iMTAiIGZpbGw9IiMyNjMzMkUiIG9wYWNpdHk9Ii40Ii8+PHBhdGggZD0iTTQ3MCAxNzAgcTQwIDEwIDYwIDQwIE00ODAgMTQwIHE2MCAxNCA4NCA2MCIgc3Ryb2tlPSIjRjJGMEU4IiBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiIG9wYWNpdHk9Ii41NSIvPjx0ZXh0IHg9IjM2IiB5PSI2MCIgZm9udC1mYW1pbHk9InNlcmlmIiBmb250LXNpemU9IjI4IiBmaWxsPSIjRjJGMEU4IiBsZXR0ZXItc3BhY2luZz0iOCI+6KqT6ZaR5a+644Gu6ZCYPC90ZXh0Pjwvc3ZnPg==",
+  w5:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iI0YyRjBFOCIvPjxyZWN0IHg9IjEyMCIgeT0iMjIwIiB3aWR0aD0iNDAwIiBoZWlnaHQ9IjE4IiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iMTQwIiB5PSIyMzgiIHdpZHRoPSIxNiIgaGVpZ2h0PSI4MCIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9IjQ4NCIgeT0iMjM4IiB3aWR0aD0iMTYiIGhlaWdodD0iODAiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSIxODAiIHk9IjE4OCIgd2lkdGg9IjkwIiBoZWlnaHQ9IjMyIiBmaWxsPSIjZmZmIiBzdHJva2U9IiNDQkQ0Q0MiLz48bGluZSB4MT0iMTkwIiB5MT0iMTk2IiB4Mj0iMjYwIiB5Mj0iMTk2IiBzdHJva2U9IiNDQkQ0Q0MiIHN0cm9rZS13aWR0aD0iMyIvPjxsaW5lIHgxPSIxOTAiIHkxPSIyMDYiIHgyPSIyNTAiIHkyPSIyMDYiIHN0cm9rZT0iI0NCRDRDQyIgc3Ryb2tlLXdpZHRoPSIzIi8+PGcgZmlsbD0iIzI2MzMyRSI+PGVsbGlwc2UgY3g9IjQwMCIgY3k9IjIwMCIgcng9IjQ2IiByeT0iMjYiLz48Y2lyY2xlIGN4PSI0NTAiIGN5PSIxODIiIHI9IjIwIi8+PHBhdGggZD0iTTQzOCAxNjggbDUgLTE2IGwxMCAxMCB6Ii8+PHBhdGggZD0iTTQ2MiAxNjggbC01IC0xNiBsLTEwIDEwIHoiLz48cGF0aCBkPSJNMzU2IDIwMCBxLTM0IC00IC0zMCAtMzggcTIyIDYgMzQgMzAgeiIvPjwvZz48dGV4dCB4PSIzNiIgeT0iNjQiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIyOCIgZmlsbD0iIzI2MzMyRSIgbGV0dGVyLXNwYWNpbmc9IjYiPua8seefs+WxseaIvzwvdGV4dD48L3N2Zz4=",
+  w6:"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NDAgMzYwIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjM2MCIgZmlsbD0iI0IzNDAyQSIvPjxyZWN0IHg9IjAiIHk9IjI5MCIgd2lkdGg9IjY0MCIgaGVpZ2h0PSI3MCIgZmlsbD0iIzI2MzMyRSIvPjxnIGZpbGw9IiNGMkYwRTgiPjxlbGxpcHNlIGN4PSIxODAiIGN5PSIyNTAiIHJ4PSI3MCIgcnk9IjQ2Ii8+PGNpcmNsZSBjeD0iMjQ4IiBjeT0iMjIyIiByPSIzMCIvPjxwYXRoIGQ9Ik0yMzAgMjAwIGw4IC0yMiBsMTQgMTQgeiIvPjxwYXRoIGQ9Ik0yNjQgMjAwIGwtOCAtMjIgbC0xNCAxNCB6Ii8+PC9nPjxnIHN0cm9rZT0iI0IzNDAyQSIgc3Ryb2tlLXdpZHRoPSI1Ij48bGluZSB4MT0iMTUwIiB5MT0iMjQwIiB4Mj0iMjE1IiB5Mj0iMjQwIi8+PGxpbmUgeDE9IjE1MiIgeTE9IjI1OCIgeDI9IjIxMiIgeTI9IjI1OCIvPjwvZz48cGF0aCBkPSJNNDMwIDE5MCBxNjAgLTUwIDEzMCAtNiBxLTI0IDIwIC01NiAyMiBxMzAgOCA1MCAzMCBxLTcwIDMwIC0xMjQgLTE0IHEtMTQgMjAgLTM0IDI0IHE0IC0yMiAxMiAtMzQgcS04IC0xMiAtMTIgLTM0IHEyMCA2IDM0IDEyIHoiIGZpbGw9IiNGMkYwRTgiLz48Y2lyY2xlIGN4PSI1MzAiIGN5PSIxOTYiIHI9IjYiIGZpbGw9IiMyNjMzMkUiLz48dGV4dCB4PSIzNiIgeT0iNjQiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIyNyIgZmlsbD0iI0YyRjBFOCIgbGV0dGVyLXNwYWNpbmc9IjYiPuavmOaymemWgOWkqeOBrue4geaXpTwvdGV4dD48L3N2Zz4="
+};
+const SAMPLE_SPOTS = [
+  {
+    id:"w1",
+    title:"面影橋(神田川)",
+    work:"夏目漱石『硝子戸の中』ゆかりの早稲田田圃一帯",
+    lat:35.71327, lng:139.71427, radius:20,
+    text:"神田川に架かる小さな橋、面影橋。かたわらを都電荒川線が走ります。漱石が生まれた慶応三年、このあたりから早稲田にかけては早稲田田圃と呼ばれる田園地帯でした。漱石最後の随筆『硝子戸の中』の後半は、生まれ育った馬場下界隈の幼い日の記憶にあてられ、都市へと姿を変えてゆく町への静かな感慨が随所に綴られています。文豪の原風景となった土地のおもかげを、いまは川の流れだけが伝えています。橋の名は、水面に映る面影にまつわるいくつもの伝説に由来するとも。春には両岸の桜が川面を覆います。ここから坂の上の早稲田の町へ。漱石の生家跡までは歩いて十五分ほどの道のりです。",
+    texts:["神田川に架かる小さな橋、面影橋。かたわらを都電荒川線が走ります。漱石が生まれた慶応三年、このあたりから早稲田にかけては早稲田田圃と呼ばれる田園地帯でした。漱石最後の随筆『硝子戸の中』の後半は、生まれ育った馬場下界隈の幼い日の記憶にあてられ、都市へと姿を変えてゆく町への静かな感慨が随所に綴られています。文豪の原風景となった土地のおもかげを、いまは川の流れだけが伝えています。橋の名は、水面に映る面影にまつわるいくつもの伝説に由来するとも。春には両岸の桜が川面を覆います。ここから坂の上の早稲田の町へ。漱石の生家跡までは歩いて十五分ほどの道のりです。",
+      "面影橋のたもとは「山吹の里」の伝説の地でもあります。にわか雨に蓑を借りようとした太田道灌へ、娘が黙って山吹の一枝を差し出した——七重八重花は咲けども山吹の実の一つだになきぞ悲しき。古歌に掛けた断りの意味をその場で解せなかった道灌は、のちに大いに恥じて歌の道に励んだと伝わります。漱石が『硝子戸の中』で回想した早稲田の町も、こうした伝承の幾重にも積もった土地の上にありました。橋のたもとに立つ碑を、探してみてください。"], // 到着ごとにどちらかがランダム表示(ランダム機能のデモ)
+    image:SAMPLE_IMG.w1,
+    audio:"w1.mp3" // 同リポジトリ直下の音声ファイル(未設置なら自動で読み上げに切替)
+  },
+  {
+    id:"w2",
+    title:"穴八幡宮",
+    work:"夏目漱石『硝子戸の中』ゆかりの馬場下",
+    lat:35.70729, lng:139.71739, radius:25,
+    text:"馬場下町の交差点を見下ろす高台に、朱塗りの門を構える穴八幡宮。蟲封じと、冬至の一陽来復のお守りで知られる古社です。漱石の生家は、この神社の門前にあたる牛込馬場下横町にありました。町の名は「高田馬場の下」に由来します。『硝子戸の中』で漱石は、生まれ育った馬場下を、江戸の名残をとどめた辺鄙な町として愛情深く回想しています。幼い漱石が毎日見上げていたはずの鳥居と石段は、いまも同じ場所にあります。参道を上がれば、受験生や商売人でにぎわう境内。冬至から節分にかけて一陽来復のお守りを求める人々の長い行列は、早稲田の冬の風物詩になっています。",
+    image:SAMPLE_IMG.w2,
+    audio:"w2.mp3"
+  },
+  {
+    id:"w3",
+    title:"夏目漱石誕生の地",
+    work:"夏目漱石『硝子戸の中』",
+    lat:35.70567, lng:139.72033, radius:15,
+    text:"地下鉄早稲田駅を出てすぐ、夏目坂通りの入口に「夏目漱石誕生之地」の碑が立っています。慶応三年(一八六七年)、漱石はこの場所にあった名主の家に、八人兄弟の末っ子として生まれました。碑は生誕百年を記念して新宿区が建てたもので、かたわらには『硝子戸の中』の一節を刻んだ石板が添えられています。目の前を上ってゆく夏目坂の名は、漱石の父が自らの姓をつけて呼ばせたものだと、漱石自身が『硝子戸の中』に書き残しました。町名の喜久井町も、夏目家の家紋「井桁に菊」にちなむといいます。誕生の地に立って坂を見上げると、この町がまるごと夏目家の記憶でできていることに気づかされます。",
+    image:SAMPLE_IMG.w3,
+    audio:"w3.mp3"
+  },
+  {
+    id:"w4",
+    title:"誓閑寺",
+    work:"夏目漱石『硝子戸の中』(「西閑寺」として登場)",
+    lat:35.70495, lng:139.71941, radius:15,
+    text:"夏目坂の下から路地を入った先に、ひっそりと建つ浄土宗の寺、誓閑寺。漱石は『硝子戸の中』にこの寺を「西閑寺」の名で登場させ、幼い日に聞いた鐘の音の記憶を綴っています。門をくぐると小さな鐘楼があり、梵鐘は新宿区で最も古いものと伝えられます。百五十年あまり前、生家にいた少年の耳へ、この鐘の音が夕暮れの町を渡って届いていました。にぎやかな早稲田通りから一歩入っただけで、あたりは急に静かになります。目を閉じて、漱石が聞いたのと同じ音の記憶を、同じ場所で想像してみてください。",
+    image:SAMPLE_IMG.w4,
+    audio:"w4.mp3"
+  },
+  {
+    id:"w5",
+    title:"漱石山房跡(漱石公園・漱石山房記念館)",
+    work:"『こゝろ』『道草』『明暗』ほか執筆の地",
+    lat:35.70392, lng:139.72549, radius:20,
+    text:"漱石は明治四十年から大正五年に没するまでの九年間を、この地に建つ家「漱石山房」で暮らしました。『三四郎』『それから』『門』『こゝろ』『道草』、そして未完の遺作『明暗』。日本近代文学の背骨となった作品群は、みなここの書斎で書かれました。毎週木曜の午後には門下の若者たちが集う「木曜会」が開かれ、芥川龍之介や寺田寅彦らが出入りしています。跡地の漱石公園には、夏目家で飼われた猫や犬を弔う供養塔、通称「猫の墓」が残ります。隣接する漱石山房記念館では書斎が再現され、直筆資料も見られます。誕生の地からわずか七百メートル。漱石は生まれた町で、その生涯を閉じました。",
+    image:SAMPLE_IMG.w5,
+    audio:"w5.mp3"
+  },
+  {
+    id:"w6",
+    title:"毘沙門天 善國寺(神楽坂)",
+    work:"夏目漱石『坊っちゃん』",
+    lat:35.70151, lng:139.73945, radius:20,
+    text:"神楽坂のシンボル、毘沙門天善國寺。文禄四年(一五九五年)創建の日蓮宗寺院で、江戸の頃から門前の縁日がこの坂の町のにぎわいを育ててきました。『坊っちゃん』の五章、赤シャツに釣りへ誘われた坊っちゃんは、子どもの頃の自慢話を持ち出します――神楽坂の毘沙門の縁日で八寸ばかりの鯉を針で引っかけたのに、ぽちゃりと落としてしまった、今考えても惜しい、と。江戸っ子である坊っちゃんの原風景として、漱石はこの縁日を選びました。牛込界隈に生まれ育った漱石自身にとっても、毘沙門さまの縁日は身近な記憶だったはずです。本堂の前には狛犬ならぬ石虎が構えます。坂のざわめきに、明治の少年たちの歓声を重ねてみてください。",
+    image:SAMPLE_IMG.w6,
+    audio:"w6.mp3"
+  }
+];
+
+const state = {
+  spots: JSON.parse(JSON.stringify(SAMPLE_SPOTS)),
+  pos: null,            // {lat,lng,accuracy}
+  watchId: null,
+  inside: new Set(),    // 現在圏内にいるスポットid(再トリガー防止)
+  visited: new Set(),
+  demoTimer: null,
+  editingId: null,
+  pendingImage: null
+};
+
+/* ---------- ユーティリティ ---------- */
+function distM(lat1,lng1,lat2,lng2){ // Haversine
+  const R=6371000, r=Math.PI/180;
+  const dLat=(lat2-lat1)*r, dLng=(lng2-lng1)*r;
+  const a=Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+const $ = id => document.getElementById(id);
+function fmtDist(m){ return m<1000 ? Math.round(m)+" m" : (m/1000).toFixed(2)+" km"; }
+function toast(msg){ // alert代替(サンドボックス環境でも動く画面内通知)
+  const t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),2800);
+}
+
+/* ---------- 画面切替 ---------- */
+document.querySelectorAll("nav button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+    b.classList.add("active");
+    $("view-"+b.dataset.view).classList.add("active");
+    if(b.dataset.view==="edit") renderEditList();
+    if(b.dataset.view==="walk" && map) setTimeout(()=>map.invalidateSize(),60);
+  };
+});
+
+/* ---------- 地図 ---------- */
+let map=null, spotLayer=null, posMarker=null, accCircle=null, tileErrorShown=false;
+
+function initMap(){
+  if(typeof L==="undefined"){
+    $("map").style.display="none";
+    showMapNote("地図ライブラリを読み込めませんでした。オンライン環境で開くと表示されます。");
+    return;
+  }
+  map=L.map("map").setView([35.6812,139.7671],13); // 先にビューを確定(未設定だとレイヤー追加時に例外)
+  const tiles=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19, attribution:'&copy; OpenStreetMap contributors'
+  });
+  tiles.on("tileerror",()=>{
+    if(!tileErrorShown){
+      tileErrorShown=true;
+      showMapNote("この環境では地図タイルを読み込めないため、マーカーのみ表示しています。Webサーバーに置いて開くと地図が表示されます。");
+    }
+  });
+  tiles.addTo(map);
+  spotLayer=L.layerGroup().addTo(map);
+  fitToSpots();
+  refreshSpotLayer();
+}
+function showMapNote(msg){ const n=$("mapNote"); n.textContent=msg; n.style.display="block"; }
+
+function fitToSpots(){
+  if(!map) return;
+  if(state.pos){ map.setView([state.pos.lat,state.pos.lng],16); return; }
+  if(state.spots.length>0 && $("showSpots").checked){
+    map.fitBounds(state.spots.map(s=>[s.lat,s.lng]),{padding:[30,30]});
+  }else if(state.spots.length>0){
+    map.setView([state.spots[0].lat,state.spots[0].lng],15);
+  }else{
+    map.setView([35.6812,139.7671],13);
+  }
+}
+
+function refreshSpotLayer(){
+  if(!map||!spotLayer) return;
+  try{
+    spotLayer.clearLayers();
+    if(!$("showSpots").checked) return;
+    for(const s of state.spots){
+      const visited=state.visited.has(s.id);
+      const col=visited?"#B3402A":"#33546B";
+      L.circle([s.lat,s.lng],{radius:s.radius,color:col,weight:1.5,fillColor:col,fillOpacity:.12})
+        .addTo(spotLayer);
+      L.circleMarker([s.lat,s.lng],{radius:7,color:"#fff",weight:2,fillColor:col,fillOpacity:1})
+        .bindPopup(`<b>${esc(s.title)}</b><br><span style="font-size:11px;color:#5C6B64;">${esc(s.work||"")} / 半径${s.radius}m${visited?" / 訪問済":""}</span>`)
+        .addTo(spotLayer);
+    }
+  }catch(err){ console.error("spot layer:",err); }
+}
+
+function updateMapPos(){
+  if(!map||!state.pos) return;
+  const ll=[state.pos.lat,state.pos.lng];
+  if(!posMarker){
+    accCircle=L.circle(ll,{radius:state.pos.accuracy||0,color:"#1A73E8",weight:1,fillColor:"#1A73E8",fillOpacity:.08}).addTo(map);
+    posMarker=L.marker(ll,{
+      icon:L.divIcon({className:"you-icon",html:'<div class="you-dot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),
+      interactive:false, zIndexOffset:1000
+    }).addTo(map);
+    map.setView(ll,17);
+  }else{
+    posMarker.setLatLng(ll);
+    accCircle.setLatLng(ll);
+    accCircle.setRadius(state.pos.accuracy||0);
+    if(!map.getBounds().contains(ll)) map.panTo(ll); // 画面外に出たら追従
+  }
+}
+
+$("showSpots").onchange=refreshSpotLayer;
+$("listMode").onchange=()=>{ renderSpotList(); updateGauge(); };
+$("btnCenter").onclick=()=>{
+  if(!map) return;
+  if(state.pos) map.setView([state.pos.lat,state.pos.lng],17);
+  else fitToSpots();
+};
+
+/* ---------- GPS ---------- */
+$("btnGps").onclick = ()=>{
+  if(state.watchId!==null){ stopGps(); return; }
+  if(!navigator.geolocation){
+    setGps("err","この端末では位置情報を利用できません",""); return;
+  }
+  setGps("wait","現在地を取得しています…","");
+  state.watchId = navigator.geolocation.watchPosition(
+    p=>{
+      if($("demoMode").checked) return; // デモ中は実GPSを無視
+      updatePos(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+    },
+    e=>{
+      const msg = e.code===1 ? "位置情報の利用が許可されていません" :
+                  e.code===2 ? "現在地を取得できません(屋内・電波状況を確認)" :
+                  "位置情報の取得がタイムアウトしました";
+      setGps("err", msg, "設定を確認するか、デモモードでお試しください");
+    },
+    {enableHighAccuracy:true, maximumAge:2000, timeout:15000}
+  );
+  $("btnGps").textContent="追跡を停止";
+};
+function stopGps(){
+  if(state.watchId!==null){ navigator.geolocation.clearWatch(state.watchId); state.watchId=null; }
+  stopDemo();
+  setGps("off","位置情報は停止中です","「散策を開始」を押すと現在地の追跡を始めます");
+  $("btnGps").textContent="散策を開始";
+  $("gaugeBox").style.display="none";
+}
+function setGps(mode,text,detail){
+  const d=$("gpsDot");
+  d.className="gps-dot"+(mode==="on"?" on":mode==="err"?" err":"");
+  $("gpsText").textContent=text;
+  $("gpsDetail").textContent=detail;
+}
+
+/* ---------- 位置更新 → 判定 ---------- */
+function updatePos(lat,lng,accuracy){
+  state.pos={lat,lng,accuracy};
+  setGps("on","現在地を追跡中",
+    `緯度 ${lat.toFixed(6)} / 経度 ${lng.toFixed(6)}(精度 ±${Math.round(accuracy||0)}m)`);
+  updateMapPos();
+  checkTriggers();
+  updateGauge();
+  renderSpotList();
+}
+
+function checkTriggers(){
+  if(!state.pos) return;
+  for(const s of state.spots){
+    const d = distM(state.pos.lat,state.pos.lng,s.lat,s.lng);
+    if(d <= s.radius){
+      if(!state.inside.has(s.id)){
+        state.inside.add(s.id);
+        openArrive(s);
+      }
+    }else if(d > s.radius + 10){ // 10mのヒステリシスで出入りのばたつきを防止
+      state.inside.delete(s.id);
+    }
+  }
+}
+
+function updateGauge(){
+  if(!state.pos || state.spots.length===0){ $("gaugeBox").style.display="none"; return; }
+  let nearest=null, min=Infinity;
+  for(const s of state.spots){
+    const d=distM(state.pos.lat,state.pos.lng,s.lat,s.lng);
+    if(d<min){min=d;nearest=s;}
+  }
+  $("gaugeBox").style.display="block";
+  const hideName = $("listMode").value!=="all" && !state.visited.has(nearest.id);
+  $("gaugeName").textContent="最寄り:"+(hideName?"???(近づくとわかります)":nearest.title);
+  $("gaugeDist").textContent="あと "+fmtDist(Math.max(0,min-nearest.radius));
+  const pct = Math.max(0, Math.min(100, 100 - (min/300)*100)); // 300m以内で進捗表示
+  $("gaugeFill").style.width = pct+"%";
+}
+
+/* ---------- 到着カード・音声 ---------- */
+let currentUtterance=null, currentSpot=null, currentText=null, currentAudio=null;
+const deadAudio=new Set(); // 読み込みに失敗した音声URL(再試行せず読み上げに直行)
+function pickVariant(s){ // texts配列があればランダムに1話選ぶ(audioが配列なら同じ番号を対応させる)
+  const list=(Array.isArray(s.texts)&&s.texts.length)?s.texts:[s.text];
+  const i=Math.floor(Math.random()*list.length);
+  return {text:list[i]||"", audio:Array.isArray(s.audio)?(s.audio[i]||null):s.audio, n:list.length, i};
+}
+const player=new Audio(); player.preload="auto";
+// iOS等の自動再生制限:最初の画面タップで「音声ファイル」と「読み上げ」両方の再生権を確保する
+document.addEventListener("pointerdown",()=>{
+  const p=player.play();
+  if(p&&p.catch) p.catch(()=>{});
+  player.pause();
+  if("speechSynthesis" in window){
+    try{
+      speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); // 空白の発話でTTSをアンロック
+    }catch(_){}
+  }
+},{once:true,capture:true});
+
+function openArrive(s){
+  currentSpot=s;
+  state.visited.add(s.id);
+  const v=pickVariant(s);
+  currentText=v.text; currentAudio=v.audio;
+  $("aTitle").textContent=s.title;
+  $("aWork").textContent=(s.work||"")+(v.n>1?" ・その"+("一二三四五六七八九十"[v.i]||v.i+1):"");
+  $("aText").textContent=v.text;
+  $("aImg").innerHTML = s.image ? `<img src="${s.image}" alt="" onerror="this.style.display='none'">` : "";
+  $("btnSpeak").textContent = v.audio ? "音声を再生" : "読み上げる";
+  $("playHint").textContent="";
+  $("arrive").classList.add("show");
+  renderSpotList();
+  if($("autoRead").checked) playFor();
+}
+function playFor(){ // 表示中の話の音声があれば再生、なければ読み上げ
+  stopAll();
+  const text=currentText||$("aText").textContent;
+  if(currentAudio && !deadAudio.has(currentAudio)){
+    let fellBack=false;
+    const fallback=msg=>{ // 音声が使えないときは一度だけ読み上げに切替
+      if(fellBack) return; fellBack=true;
+      deadAudio.add(currentAudio); // 次回からは最初から読み上げ(ボタン操作を直接発話に使える)
+      $("btnSpeak").textContent="読み上げる";
+      $("playHint").textContent=msg;
+      speak(text);
+    };
+    player.onerror=()=>fallback("※ 音声ファイルを読み込めなかったため、読み上げに切り替えます。");
+    player.src=currentAudio;
+    const p=player.play();
+    if(p&&p.catch) p.catch(err=>{
+      if(err&&err.name==="NotAllowedError"){ // 自動再生の制限(タップ待ちで解決)
+        $("playHint").textContent="※ この端末では自動再生が制限されています。「音声を再生」を押してください。";
+      }else{ // ファイル未設置・形式非対応など → 読み上げへ
+        fallback("※ 音声ファイルを再生できないため、読み上げに切り替えます。");
+      }
+    });
+  }else{
+    speak(text);
+  }
+}
+let speakTimer=null;
+function speak(text){
+  if(!("speechSynthesis" in window)){
+    $("playHint").textContent="※ この環境は読み上げに対応していません。";
+    return;
+  }
+  clearTimeout(speakTimer);
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang="ja-JP"; u.rate=1.0;
+  const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith("ja"));
+  if(v) u.voice=v;
+  currentUtterance=u; // 参照保持(GCで発話が止まる既知バグ対策)
+  try{ speechSynthesis.resume(); }catch(_){}
+  speechSynthesis.speak(u); // ボタン操作の文脈を活かすため同期発話
+  speakTimer=setTimeout(()=>{ // WebKitがcancel直後のspeakを無視した場合のリトライ
+    if(!speechSynthesis.speaking && !speechSynthesis.pending){
+      try{ speechSynthesis.resume(); }catch(_){}
+      speechSynthesis.speak(u);
+    }
+  },300);
+}
+function stopAll(){
+  clearTimeout(speakTimer);
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  try{ player.onerror=null; player.pause(); player.currentTime=0; }catch(_){}
+}
+$("btnSpeak").onclick=()=>playFor();
+$("btnStop").onclick=stopAll;
+$("btnClose").onclick=()=>{ stopAll(); $("arrive").classList.remove("show"); };
+$("arrive").onclick=e=>{ if(e.target.id==="arrive"){ stopAll(); $("arrive").classList.remove("show"); } };
+
+/* ---------- 散策リスト ---------- */
+function renderSpotList(){
+  const box=$("spotList"); box.innerHTML="";
+  const mode=$("listMode").value; // all / visited / none
+  if(mode==="none"){
+    let msg="スポット一覧は非表示になっています。";
+    if($("demoMode").checked) msg+="(デモの「ここへ歩く」を使うには「すべて表示」にしてください)";
+    box.innerHTML='<div class="card muted">'+msg+'</div>';
+    refreshSpotLayer();
+    return;
+  }
+  if(state.spots.length===0){
+    box.innerHTML='<div class="card muted">スポットが未登録です。「編集」から追加してください。</div>';
+    refreshSpotLayer();
+    return;
+  }
+  let sorted=[...state.spots];
+  if(mode==="visited"){
+    sorted=sorted.filter(s=>state.visited.has(s.id));
+    if(sorted.length===0){
+      box.innerHTML='<div class="card muted">まだ到着した場所はありません。歩いてスポットを見つけると、ここに記録されていきます。</div>';
+      refreshSpotLayer();
+      return;
+    }
+  }
+  if(state.pos){
+    sorted.sort((a,b)=>
+      distM(state.pos.lat,state.pos.lng,a.lat,a.lng)-
+      distM(state.pos.lat,state.pos.lng,b.lat,b.lng));
+  }
+  for(const s of sorted){
+    const d = state.pos ? distM(state.pos.lat,state.pos.lng,s.lat,s.lng) : null;
+    const near = d!==null && d<=s.radius;
+    const div=document.createElement("div");
+    div.className="card spot"+(state.visited.has(s.id)?" visited":"");
+    div.innerHTML=`
+      <div class="thumb">${s.image?`<img src="${s.image}" alt="">`:"読"}</div>
+      <div style="flex:1">
+        <h3>${esc(s.title)}</h3>
+        <div class="work">${esc(s.work||"")}</div>
+        <div class="dist ${near?"near":""}">
+          ${d===null?"距離:—(追跡を開始してください)":near?"◉ 圏内です":"ここから "+fmtDist(d)+"(半径 "+s.radius+"m)"}
+        </div>
+        <div class="spot-actions">
+          <button class="secondary small" data-open="${s.id}">内容を見る</button>
+          <button class="small demo-only" data-walk="${s.id}" style="display:${$("demoMode").checked?"inline-block":"none"};background:var(--accent);">ここへ歩く(デモ)</button>
+        </div>
+      </div>
+      <div class="stamp">訪</div>`;
+    box.appendChild(div);
+  }
+  box.querySelectorAll("[data-open]").forEach(b=>{
+    b.onclick=()=>{ const s=state.spots.find(x=>x.id===b.dataset.open); if(s) openArrive(s); };
+  });
+  box.querySelectorAll("[data-walk]").forEach(b=>{
+    b.onclick=()=>demoWalkTo(b.dataset.walk);
+  });
+  refreshSpotLayer();
+}
+function esc(t){ return (t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- デモモード ---------- */
+$("demoMode").onchange=()=>{
+  document.body.classList.toggle("demo",$("demoMode").checked);
+  if(!$("demoMode").checked) stopDemo();
+  renderSpotList();
+};
+function demoWalkTo(id){
+  const s=state.spots.find(x=>x.id===id); if(!s) return;
+  stopDemo();
+  // 開始点:現在位置、なければスポットの北120m
+  const start = state.pos ? {...state.pos} : {lat:s.lat+0.00108, lng:s.lng};
+  const steps=24; let i=0;
+  state.demoTimer=setInterval(()=>{
+    i++;
+    const t=i/steps;
+    updatePos(
+      start.lat+(s.lat-start.lat)*t,
+      start.lng+(s.lng-start.lng)*t,
+      8 // デモ時の擬似精度
+    );
+    if(i>=steps) stopDemo();
+  },180);
+}
+function stopDemo(){ if(state.demoTimer){clearInterval(state.demoTimer);state.demoTimer=null;} }
+
+/* ---------- 編集 ---------- */
+$("fText").oninput=()=>{
+  const parts=$("fText").value.split(/\n\s*---\s*\n/);
+  const mx=Math.max(0,...parts.map(p=>p.trim().length));
+  $("charNow").textContent = parts.length>1 ? `${mx}(全${parts.length}話中の最長)` : mx;
+  $("charNow").parentElement.classList.toggle("over",mx>400);
+};
+$("fImage").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    state.pendingImage=r.result;
+    $("imgPreview").innerHTML=`<img src="${r.result}" style="max-width:100%;border-radius:10px;">`;
+  };
+  r.readAsDataURL(f);
+};
+$("btnHere").onclick=()=>{
+  if(!navigator.geolocation){ $("hereMsg").textContent="位置情報を利用できません"; return; }
+  $("hereMsg").textContent="取得中…";
+  navigator.geolocation.getCurrentPosition(p=>{
+    $("fLat").value=p.coords.latitude.toFixed(6);
+    $("fLng").value=p.coords.longitude.toFixed(6);
+    $("hereMsg").textContent="現在地を入力しました(±"+Math.round(p.coords.accuracy)+"m)";
+  },()=>{ $("hereMsg").textContent="取得できませんでした"; },{enableHighAccuracy:true,timeout:10000});
+};
+$("btnSave").onclick=()=>{
+  const title=$("fTitle").value.trim();
+  const lat=parseFloat($("fLat").value), lng=parseFloat($("fLng").value);
+  if(!title){ toast("タイトルを入力してください"); return; }
+  if(isNaN(lat)||isNaN(lng)){ toast("緯度・経度を入力してください"); return; }
+  const spot={
+    id: state.editingId || "s"+Date.now(),
+    title, work:$("fWork").value.trim(),
+    lat, lng,
+    radius: Math.max(5, parseInt($("fRadius").value)||15),
+    text: "", // 直後に---区切りで分割して設定
+    image: $("fImageUrl").value.trim() || state.pendingImage,
+    audio: $("fAudio").value.trim() || null
+  };
+  const parts=$("fText").value.split(/\n\s*---\s*\n/).map(t=>t.trim()).filter(Boolean);
+  spot.text=parts[0]||"";
+  if(parts.length>1) spot.texts=parts;
+  if(state.editingId){
+    const i=state.spots.findIndex(s=>s.id===state.editingId);
+    if(!spot.image) spot.image=state.spots[i].image; // 画像未変更なら維持
+    state.spots[i]=spot;
+  }else{
+    state.spots.push(spot);
+  }
+  clearForm(); renderEditList(); renderSpotList();
+  toast("保存しました");
+};
+$("btnClear").onclick=clearForm;
+function clearForm(){
+  state.editingId=null; state.pendingImage=null;
+  $("editTitle").textContent="スポットを新規登録";
+  ["fTitle","fWork","fLat","fLng","fText","fImageUrl","fAudio"].forEach(id=>$(id).value="");
+  $("fRadius").value=15; $("fImage").value=""; $("imgPreview").innerHTML="";
+  $("charNow").textContent=0; $("hereMsg").textContent="";
+}
+function renderEditList(){
+  const box=$("editList"); box.innerHTML="";
+  for(const s of state.spots){
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML=`
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <div style="font-family:var(--serif);font-size:15px;">${esc(s.title)}</div>
+          <div class="muted">${s.lat.toFixed(5)}, ${s.lng.toFixed(5)} / 半径${s.radius}m / ${(s.texts&&s.texts.length>1)?s.texts.length+"話":s.text.length+"字"}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex:none;">
+          <button class="secondary small" data-edit="${s.id}">編集</button>
+          <button class="danger small" data-del="${s.id}">削除</button>
+        </div>
+      </div>`;
+    box.appendChild(div);
+  }
+  box.querySelectorAll("[data-edit]").forEach(b=>{
+    b.onclick=()=>{
+      const s=state.spots.find(x=>x.id===b.dataset.edit); if(!s) return;
+      state.editingId=s.id; state.pendingImage=null;
+      $("editTitle").textContent="スポットを編集";
+      $("fTitle").value=s.title; $("fWork").value=s.work||"";
+      $("fLat").value=s.lat; $("fLng").value=s.lng;
+      $("fRadius").value=s.radius;
+      $("fText").value=(Array.isArray(s.texts)&&s.texts.length)?s.texts.join("\n---\n"):s.text;
+      $("fImageUrl").value=(s.image&&/^https?:/i.test(s.image))?s.image:"";
+      $("fAudio").value=(typeof s.audio==="string")?s.audio:"";
+      $("fText").dispatchEvent(new Event("input"));
+      $("imgPreview").innerHTML=s.image?`<img src="${s.image}" style="max-width:100%;border-radius:10px;">`:"";
+      window.scrollTo(0,0);
+      document.querySelector("#view-edit").scrollIntoView();
+    };
+  });
+  box.querySelectorAll("[data-del]").forEach(b=>{
+    b.onclick=()=>{
+      if(b.dataset.armed!=="1"){ // 誤操作防止:二度押しで確定
+        b.dataset.armed="1"; b.textContent="もう一度で削除";
+        setTimeout(()=>{ b.dataset.armed=""; b.textContent="削除"; },3000);
+        return;
+      }
+      state.spots=state.spots.filter(x=>x.id!==b.dataset.del);
+      renderEditList(); renderSpotList();
+      toast("削除しました");
+    };
+  });
+}
+
+/* ---------- データ入出力 ---------- */
+function exportJson(){
+  return JSON.stringify({format:"yomichi-spots", version:1, exportedAt:new Date().toISOString(), spots:state.spots},null,2);
+}
+function importSpots(raw){ // 共通読み込み処理。成功時true
+  try{
+    const data=JSON.parse(raw);
+    const spots=data.spots||data;
+    if(!Array.isArray(spots)) throw 0;
+    state.spots=spots.filter(s=>s.title&&typeof s.lat==="number"&&typeof s.lng==="number")
+      .map(s=>({radius:15,text:"",work:"",image:null,audio:null,...s,id:s.id||"s"+Math.random().toString(36).slice(2)}));
+    state.inside.clear(); state.visited.clear();
+    renderSpotList(); renderEditList(); fitToSpots();
+    toast(state.spots.length+"件のスポットを読み込みました");
+    return true;
+  }catch(_){
+    toast("読み込めませんでした。JSON形式を確認してください(余分なカンマ等)");
+    return false;
+  }
+}
+$("btnExport").onclick=()=>{
+  try{
+    const blob=new Blob([exportJson()],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="yomichi_spots.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("jsonMsg").textContent="ダウンロードを開始しました。保存されない場合は「テキストで表示」をお使いください。";
+  }catch(err){
+    $("jsonBox").value=exportJson();
+    $("jsonMsg").textContent="この環境ではダウンロードできないため、下の欄に内容を表示しました。全文コピーして保存してください。";
+  }
+};
+$("btnShowJson").onclick=()=>{
+  $("jsonBox").value=exportJson();
+  $("jsonBox").focus(); $("jsonBox").select();
+  $("jsonMsg").textContent="現在のデータを表示しました。全文コピーして .json ファイルとして保存できます。";
+};
+$("btnCopyJson").onclick=async()=>{
+  if(!$("jsonBox").value){ $("jsonBox").value=exportJson(); }
+  try{
+    await navigator.clipboard.writeText($("jsonBox").value);
+    $("jsonMsg").textContent="クリップボードにコピーしました。";
+  }catch(_){
+    $("jsonBox").focus(); $("jsonBox").select();
+    $("jsonMsg").textContent="自動コピーできませんでした。全選択済みなので、そのままコピーしてください。";
+  }
+};
+$("btnImportText").onclick=()=>{
+  const raw=$("jsonBox").value.trim();
+  if(!raw){ $("jsonMsg").textContent="読み込むJSONを貼り付けてください。"; return; }
+  if(importSpots(raw)) $("jsonMsg").textContent="貼り付けた内容を読み込みました。";
+};
+$("importFile").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>importSpots(r.result);
+  r.readAsText(f);
+  e.target.value="";
+};
+$("btnSample").onclick=()=>{
+  state.spots=JSON.parse(JSON.stringify(SAMPLE_SPOTS));
+  state.inside.clear(); state.visited.clear();
+  renderSpotList(); renderEditList();
+  toast("サンプルデータを読み込みました");
+};
+
+/* ---------- ヘッダー ---------- */
+$("headerImg").onclick=()=>{ // バナータップでトップ(散策)へ
+  document.querySelector('nav button[data-view="walk"]').click();
+  const m=document.querySelector("main"); if(m) m.scrollTop=0;
+};
+
+/* ---------- 管理モード(隠しメニュー) ---------- */
+// 入り方:ヘッダーの「ヨミチ」を2.5秒以内に5回タップ → パスワード入力
+// ※ パスワードは下の1行で変更できます(モックアップのため簡易な仕組みです)
+const ADMIN_PASS="0000";
+let titleTaps=0, titleTimer=null;
+$("appTitle").addEventListener("click",()=>{
+  titleTaps++;
+  clearTimeout(titleTimer);
+  titleTimer=setTimeout(()=>{titleTaps=0;},2500);
+  if(titleTaps>=5){
+    titleTaps=0;
+    if(document.body.classList.contains("admin")){ toast("すでに管理モードです"); return; }
+    $("pwInput").value=""; $("pwMsg").textContent="";
+    $("pwModal").classList.add("show");
+    setTimeout(()=>$("pwInput").focus(),60);
+  }
+});
+$("pwOk").onclick=()=>{
+  if($("pwInput").value===ADMIN_PASS){
+    $("pwModal").classList.remove("show");
+    document.body.classList.add("admin");
+    toast("管理モードに入りました。タブに「編集」「データ」が追加されています");
+  }else{
+    $("pwMsg").textContent="パスワードが違います";
+    $("pwInput").select();
+  }
+};
+$("pwInput").addEventListener("keydown",e=>{ if(e.key==="Enter") $("pwOk").click(); });
+$("pwCancel").onclick=()=>$("pwModal").classList.remove("show");
+$("pwModal").addEventListener("click",e=>{ if(e.target.id==="pwModal") $("pwModal").classList.remove("show"); });
+$("btnExitAdmin").onclick=()=>{
+  document.body.classList.remove("admin");
+  toast("管理モードを終了しました");
+  const active=document.querySelector("nav button.active");
+  if(active&&(active.dataset.view==="edit"||active.dataset.view==="data")){
+    document.querySelector('nav button[data-view="walk"]').click();
+  }
+};
+
+/* ---------- 初期化 ---------- */
+if("speechSynthesis" in window) speechSynthesis.getVoices(); // 音声リストの事前読込
+initMap();
+renderSpotList();
+</script>
+</body>
+</html>
