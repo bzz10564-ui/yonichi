@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>中上健次の「路地」 — 位置連動 文学さんぽ・新宮版</title>
+<title>中上作品と「路地」 — 位置連動 文学さんぽ・新宮版</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <style>
@@ -30,12 +30,25 @@
     height:100dvh;overflow:hidden;font-size:15px;line-height:1.7;
   }
   header{border-bottom:1px solid var(--line);background:var(--bg);flex:none;}
-  #headerImg{
-    display:block;width:100%;aspect-ratio:4/1;object-fit:cover;cursor:pointer;
+  /* ▼ バナー:左に縦長写真、右に縦書きタイトル。高さは画面幅の半分(2:1) */
+  .header-banner{
+    position:relative;display:flex;align-items:stretch;
+    aspect-ratio:2/1;overflow:hidden;background:var(--bg);
   }
-  .header-bar{display:flex;align-items:center;gap:8px;padding:5px 14px;}
-  #appTitle{
-    font-family:var(--serif);font-size:11.5px;letter-spacing:.2em;color:var(--ink-soft);
+  #headerImg{
+    display:block;height:100%;width:auto;flex:none;object-fit:cover;cursor:pointer;
+  }
+  .header-title{
+    flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
+    padding:10px 8px;
+  }
+  .ht-inner{
+    writing-mode:vertical-rl;max-height:100%;
+    font-family:var(--serif);line-height:1.9;
+  }
+  .ht-main{font-size:clamp(13px,3.4vw,17px);letter-spacing:.16em;color:var(--ink);}
+  .ht-sub{
+    font-size:clamp(9.5px,2.3vw,11.5px);letter-spacing:.14em;color:var(--ink-soft);
     cursor:default;user-select:none;-webkit-user-select:none;
   }
   main{flex:1;overflow-y:auto;padding:16px 16px 90px;}
@@ -180,7 +193,8 @@
   .toggle{display:flex;align-items:center;justify-content:space-between;padding:6px 0;}
   .badge-demo{
     display:none;font-size:10.5px;background:var(--accent);color:#fff;
-    border-radius:999px;padding:2px 8px;letter-spacing:.1em;margin-left:auto;
+    border-radius:999px;padding:2px 8px;letter-spacing:.1em;white-space:nowrap;
+    position:absolute;top:8px;right:10px;z-index:2;
   }
   body.demo .badge-demo{display:inline-block;}
   .notice{font-size:12px;color:var(--ink-soft);background:var(--indigo-soft);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.6;}
@@ -189,10 +203,16 @@
 <body>
 
 <header>
-  <!-- ▼ ヘッダー画像はこの src を差し替えるだけで交換できます(推奨サイズ:横1280×縦320、比率4:1) -->
-  <img id="headerImg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjgwIDMyMCI+PHJlY3Qgd2lkdGg9IjEyODAiIGhlaWdodD0iMzIwIiBmaWxsPSIjMzM1NDZCIi8+PGNpcmNsZSBjeD0iMTA2MCIgY3k9IjkwIiByPSI2NCIgZmlsbD0iI0YyRjBFOCIgb3BhY2l0eT0iLjkyIi8+PHBhdGggZD0iTTAgMjUwIFEyMDAgMjAwIDQwMCAyNDAgVDgwMCAyMzUgVDEyODAgMjUwIEwxMjgwIDMyMCBMMCAzMjAgWiIgZmlsbD0iIzI2MzMyRSIgb3BhY2l0eT0iLjg1Ii8+PHJlY3QgeD0iODQ4IiB5PSIyNDMiIHdpZHRoPSI2NSIgaGVpZ2h0PSIyMiIgZmlsbD0iIzI2MzMyRSIvPjxwYXRoIGQ9Ik04MDUgMjQzIGgxNTAgbC0xNiAtMTQgaC0xMTggeiIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9Ijg1MiIgeT0iMjA5IiB3aWR0aD0iNTYiIGhlaWdodD0iMjIiIGZpbGw9IiMyNjMzMkUiLz48cGF0aCBkPSJNODE0IDIwOSBoMTMyIGwtMTYgLTE0IGgtMTAwIHoiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSI4NTciIHk9IjE3NSIgd2lkdGg9IjQ3IiBoZWlnaHQ9IjIyIiBmaWxsPSIjMjYzMzJFIi8+PHBhdGggZD0iTTgyMyAxNzUgaDExNCBsLTE2IC0xNCBoLTgyIHoiIGZpbGw9IiMyNjMzMkUiLz48cmVjdCB4PSI4NjEiIHk9IjE0MSIgd2lkdGg9IjM4IiBoZWlnaHQ9IjIyIiBmaWxsPSIjMjYzMzJFIi8+PHBhdGggZD0iTTgzMiAxNDEgaDk2IGwtMTYgLTE0IGgtNjQgeiIgZmlsbD0iIzI2MzMyRSIvPjxyZWN0IHg9Ijg2NiIgeT0iMTA3IiB3aWR0aD0iMjkiIGhlaWdodD0iMjIiIGZpbGw9IiMyNjMzMkUiLz48cGF0aCBkPSJNODQxIDEwNyBoNzggbC0xNiAtMTQgaC00NiB6IiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iODc3IiB5PSI3MiIgd2lkdGg9IjYiIGhlaWdodD0iMjQiIGZpbGw9IiNCMzQwMkEiLz48ZyBmaWxsPSIjMjYzMzJFIj48cmVjdCB4PSIxNTAiIHk9IjE4MCIgd2lkdGg9IjEyIiBoZWlnaHQ9IjkwIi8+PHJlY3QgeD0iMjQwIiB5PSIxODAiIHdpZHRoPSIxMiIgaGVpZ2h0PSI5MCIvPjxyZWN0IHg9IjEzMCIgeT0iMTY4IiB3aWR0aD0iMTQyIiBoZWlnaHQ9IjEyIiByeD0iMyIvPjxyZWN0IHg9IjE0MCIgeT0iMTg4IiB3aWR0aD0iMTIyIiBoZWlnaHQ9IjgiLz48L2c+PHJlY3QgeD0iNDIwIiB5PSIyMDAiIHdpZHRoPSI1IiBoZWlnaHQ9IjcwIiBmaWxsPSIjMjYzMzJFIi8+PHJlY3QgeD0iNDEyIiB5PSIxODgiIHdpZHRoPSIyMSIgaGVpZ2h0PSIxNiIgcng9IjMiIGZpbGw9IiMyNjMzMkUiLz48Y2lyY2xlIGN4PSI0MjIiIGN5PSIxOTYiIHI9IjQiIGZpbGw9IiNFOEM0NkIiLz48dGV4dCB4PSI2NCIgeT0iMTIwIiBmb250LWZhbWlseT0ic2VyaWYiIGZvbnQtc2l6ZT0iNjQiIGZpbGw9IiNGMkYwRTgiIGxldHRlci1zcGFjaW5nPSIyNiI+44Oo44Of44OBPC90ZXh0Pjx0ZXh0IHg9IjY2IiB5PSIxNTgiIGZvbnQtZmFtaWx5PSJzZXJpZiIgZm9udC1zaXplPSIxOSIgZmlsbD0iI0NCRDRDQyIgbGV0dGVyLXNwYWNpbmc9IjgiPuS9jee9rumAo+WLlSDmloflrabjgZXjgpPjgb08L3RleHQ+PC9zdmc+" alt="ヨミチ — 位置連動 文学さんぽ">
-  <div class="header-bar">
-    <span id="appTitle">ヨミチ ― 中上健次さんぽ・新宮版</span>
+  <!-- ▼ バナー写真は banner.jpg を差し替えるだけで交換できます(縦長の写真が向いています) -->
+  <div class="header-banner">
+    <img id="headerImg" src="banner.jpg" alt="中上作品と「路地」 — 位置連動 文学さんぽ・新宮版">
+    <div class="header-title">
+      <div class="ht-inner">
+        <span class="ht-main">中上作品と「路地」</span><br>
+        <span class="ht-sub" id="appTitle">位置連動 文学さんぽ</span><br>
+        <span class="ht-sub">新宮版</span>
+      </div>
+    </div>
     <span class="badge-demo">デモ中</span>
   </div>
 </header>
@@ -1254,7 +1274,7 @@ $("headerImg").onclick=()=>{ // バナータップでトップ(散策)へ
 };
 
 /* ---------- 管理モード(隠しメニュー) ---------- */
-// 入り方:ヘッダーの「ヨミチ」を2.5秒以内に5回タップ → パスワード入力
+// 入り方:バナー右の縦書き小文字「位置連動 文学さんぽ」を2.5秒以内に5回タップ → パスワード入力
 // ※ パスワードは下の1行で変更できます(モックアップのため簡易な仕組みです)
 const ADMIN_PASS="0000";
 let titleTaps=0, titleTimer=null;
