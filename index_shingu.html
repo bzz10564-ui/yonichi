@@ -29,26 +29,34 @@
     max-width:480px;margin:0 auto;display:flex;flex-direction:column;
     height:100dvh;overflow:hidden;font-size:15px;line-height:1.7;
   }
-  header{border-bottom:1px solid var(--line);background:var(--bg);flex:none;}
-  /* ▼ バナー:左に縦長写真、右に縦書きタイトル。高さは画面幅の半分(2:1) */
+  /* 文字サイズの基準をバナー幅にする(cqw)。画面幅(vw)基準だとPCで文字だけ巨大化するため */
+  header{border-bottom:1px solid var(--line);background:var(--bg);flex:none;container-type:inline-size;}
+  /* ▼ バナー:左2/3に写真、右1/3に縦書きタイトル。高さは画面幅の半分(2:1) */
   .header-banner{
     position:relative;display:flex;align-items:stretch;
     aspect-ratio:2/1;overflow:hidden;background:var(--bg);
   }
   #headerImg{
-    display:block;height:100%;width:auto;flex:none;object-fit:cover;cursor:pointer;
+    display:block;flex:none;width:66.667%;height:100%;cursor:pointer;
+    object-fit:cover;
+    /* ▼ 上下トリミングの位置。数値を小さくすると上寄り、大きくすると下寄りになる */
+    object-position:center 25%;
   }
   .header-title{
     flex:1;min-width:0;display:flex;align-items:center;justify-content:center;
-    padding:10px 8px;
+    padding:2.5% 5%;
   }
   .ht-inner{
     writing-mode:vertical-rl;max-height:100%;
-    font-family:var(--serif);line-height:1.9;
+    font-family:var(--serif);line-height:1.7;
   }
-  .ht-main{font-size:clamp(13px,3.4vw,17px);letter-spacing:.16em;color:var(--ink);}
+  .ht-main{
+    font-size:20px;font-size:4.5cqw;   /* 上段は非対応ブラウザ向けの控え値 */
+    letter-spacing:.06em;color:var(--ink);
+  }
   .ht-sub{
-    font-size:clamp(9.5px,2.3vw,11.5px);letter-spacing:.14em;color:var(--ink-soft);
+    font-size:12.5px;font-size:2.8cqw;
+    letter-spacing:.1em;color:var(--ink-soft);
     cursor:default;user-select:none;-webkit-user-select:none;
   }
   main{flex:1;overflow-y:auto;padding:16px 16px 90px;}
