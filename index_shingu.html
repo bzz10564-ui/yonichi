@@ -66,6 +66,12 @@
 
   /* ---- 共通部品 ---- */
   .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;}
+  /* ▼ 画面幅いっぱいに広げるカード。負のマージンで main の左右余白を打ち消している。
+     main の左右padding(16px)を変えたら、ここの -16px も同じ値に直すこと */
+  .bleed{
+    margin-left:-16px;margin-right:-16px;
+    border-left:none;border-right:none;border-radius:0;
+  }
   .card h2{font-family:var(--serif);font-size:16px;margin-bottom:8px;letter-spacing:.08em;}
   .muted{color:var(--ink-soft);font-size:12.5px;}
   button{
@@ -96,13 +102,8 @@
   .gauge-label{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);margin-top:4px;}
 
   /* ---- 地図 ---- */
-  /* ▼ 地図カードだけ画面幅いっぱいに。負のマージンで main の左右余白(16px)を打ち消している。
-     main の padding を変えたら、ここの -16px も同じ値に直すこと */
-  .map-card{
-    padding:0 0 10px;
-    margin-left:-16px;margin-right:-16px;
-    border-left:none;border-right:none;border-radius:0;
-  }
+  /* 幅いっぱいへの拡張は .bleed 側。ここは地図固有の余白だけ(上は地図を枠に密着させるため0) */
+  .map-card{padding:0 0 10px;}
   #map{height:280px;border:none;border-radius:0;z-index:0;background:var(--indigo-soft);}
   .leaflet-container{z-index:0;font-family:var(--sans);}
   .map-tools{display:flex;align-items:center;gap:10px;margin-top:8px;padding:0 16px;}
@@ -237,7 +238,7 @@
   <!-- ================= 散策 ================= -->
   <section id="view-walk" class="view active">
 
-    <div class="card">
+    <div class="card bleed">
       <div class="gps-status">
         <div class="gps-dot" id="gpsDot"></div>
         <div style="flex:1">
@@ -252,7 +253,7 @@
       </div>
     </div>
 
-    <div class="card map-card">
+    <div class="card map-card bleed">
       <div id="map"></div>
       <div class="map-note" id="mapNote"></div>
       <div class="map-tools">
